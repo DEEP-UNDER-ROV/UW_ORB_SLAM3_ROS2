@@ -48,11 +48,20 @@ StereoSlamNode::StereoSlamNode(ORB_SLAM3::System* pSLAM, const string &strSettin
         cv::initUndistortRectifyMap(K_r,D_r,R_r,P_r.rowRange(0,3).colRange(0,3),cv::Size(cols_r,rows_r),CV_32F,M1r,M2r);
     }
 
-    left_sub = std::make_shared<message_filters::Subscriber<ImageMsg> >(shared_ptr<rclcpp::Node>(this), "camera/left");
-    right_sub = std::make_shared<message_filters::Subscriber<ImageMsg> >(shared_ptr<rclcpp::Node>(this), "camera/right");
+    left_sub = std::make_shared<message_filters::Subscriber<ImageMsg>>(
+        this, "camera/left", rmw_qos_profile_sensor_data);
+    right_sub = std::make_shared<message_filters::Subscriber<ImageMsg>>(
+        this, "camera/right", rmw_qos_profile_sensor_data);
 
     syncApproximate = std::make_shared<message_filters::Synchronizer<approximate_sync_policy> >(approximate_sync_policy(10), *left_sub, *right_sub);
     syncApproximate->registerCallback(&StereoSlamNode::GrabStereo, this);
+
+    cam_pose_pub_ = this->create_publisher<geometry_msgs::msg::PoseStamped>("orb_slam3/pose", 10);
+    pc_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("orb_slam3/point_cloud", 10);
+    pc_timer_ = this->create_wall_timer(
+        std::chrono::seconds(1),
+        std::bind(&StereoSlamNode::publishMapPoints, this)
+        );
 }
 
 StereoSlamNode::~StereoSlamNode()
@@ -88,14 +97,88 @@ void StereoSlamNode::GrabStereo(const ImageMsg::SharedPtr msgLeft, const ImageMs
         return;
     }
 
+    Sophus::SE3f se3_pose;
+
     if (doRectify){
         cv::Mat imLeft, imRight;
         cv::remap(cv_ptrLeft->image,imLeft,M1l,M2l,cv::INTER_LINEAR);
         cv::remap(cv_ptrRight->image,imRight,M1r,M2r,cv::INTER_LINEAR);
-        m_SLAM->TrackStereo(imLeft, imRight, Utility::StampToSec(msgLeft->header.stamp));
+        se3_pose = m_SLAM->TrackStereo(imLeft, imRight, Utility::StampToSec(msgLeft->header.stamp));
     }
     else
     {
-        m_SLAM->TrackStereo(cv_ptrLeft->image, cv_ptrRight->image, Utility::StampToSec(msgLeft->header.stamp));
+      se3_pose = m_SLAM->TrackStereo(cv_ptrLeft->image, cv_ptrRight->image, Utility::StampToSec(msgLeft->header.stamp));
     }
+
+    Sophus::SE3f se3_inv = se3_pose.inverse();
+
+    Eigen::Vector3f translation = se3_inv.translation();
+    Eigen::Matrix3f rotation = se3_inv.rotationMatrix();
+
+    Eigen::Matrix3f T_ORBSLAM_to_ROS;
+    T_ORBSLAM_to_ROS << 0, 0, 1,
+                        -1, 0, 0,
+                        0, -1, 0;
+
+    Eigen::Vector3f translation_ros = T_ORBSLAM_to_ROS * translation;
+    Eigen::Matrix3f rotation_ros = T_ORBSLAM_to_ROS * rotation * T_ORBSLAM_to_ROS.transpose();
+
+    geometry_msgs::msg::PoseStamped pose_msg;
+    pose_msg.header = msgLeft->header;
+    pose_msg.header.frame_id = "map";
+
+    pose_msg.pose.position.x = translation_ros.x();
+    pose_msg.pose.position.y = translation_ros.y();
+    pose_msg.pose.position.z = translation_ros.z();
+
+    Eigen::Quaternionf quaternion(rotation_ros);
+    pose_msg.pose.orientation.x = quaternion.x();
+    pose_msg.pose.orientation.y = quaternion.y();
+    pose_msg.pose.orientation.z = quaternion.z();
+    pose_msg.pose.orientation.w = quaternion.w();
+
+    cam_pose_pub_->publish(pose_msg);
+
+}
+
+void StereoSlamNode::publishMapPoints() {
+  std::vector<ORB_SLAM3::MapPoint*> mapPoints = m_SLAM->GetAllMapPoints();
+
+  int valid = 0;
+  for(auto mp :mapPoints) {
+    if(mp && !mp->isBad()) valid++;
+  }
+  if (valid == 0) return;
+
+  sensor_msgs::msg::PointCloud2 cloud;
+  cloud.header.frame_id = "map";
+  cloud.header.stamp = this->now();
+  cloud.height = 1;
+  cloud.width = valid;
+
+  sensor_msgs::PointCloud2Modifier modifier(cloud);
+  modifier.setPointCloud2FieldsByString(1, "xyz");
+
+  sensor_msgs::PointCloud2Iterator<float> iter_x(cloud, "x");
+  sensor_msgs::PointCloud2Iterator<float> iter_y(cloud, "y");
+  sensor_msgs::PointCloud2Iterator<float> iter_z(cloud, "z");
+  //
+  Eigen::Matrix3f T_ORBSLAM_to_ROS;
+  T_ORBSLAM_to_ROS << 0, 0, 1,
+                      -1, 0, 0,
+                      0, -1, 0;
+
+  for(auto mp : mapPoints) {
+    if(!mp || mp->isBad()) continue;
+
+    Eigen::Vector3f pos_slam = mp->GetWorldPos();
+    // 
+    Eigen::Vector3f pos_ros = T_ORBSLAM_to_ROS * pos_slam;
+    *iter_x = pos_ros(0);
+    *iter_y = pos_ros(1);
+    *iter_z = pos_ros(2);
+    ++iter_x; ++iter_y; ++iter_z;
+  }
+  
+  pc_pub_->publish(cloud);
 }
