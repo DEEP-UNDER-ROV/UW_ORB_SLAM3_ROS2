@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.5)
 project(orbslam3)
+set(ORB_SLAM3_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ORB-SLAM3")
 
 # You should set the PYTHONPATH to your own python site-packages path
 set(ENV{PYTHONPATH} "/opt/ros/jazzy/lib/python3.12/site-packages/")
@@ -20,6 +21,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(Sophus REQUIRED)
@@ -27,7 +29,9 @@ find_package(Pangolin REQUIRED)
 find_package(ORB_SLAM3 REQUIRED)
 find_package(OpenCV REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 include_directories(
   include
@@ -60,6 +64,7 @@ ament_target_dependencies(stereo
   sensor_msgs 
   geometry_msgs
   tf2_geometry_msgs
+  tf2_ros
   cv_bridge 
   message_filters 
   ORB_SLAM3 
@@ -70,14 +75,25 @@ add_executable(stereo-inertial
   src/stereo-inertial/stereo-inertial.cpp
   src/stereo-inertial/stereo-inertial-node.cpp
 )
-ament_target_dependencies(stereo-inertial rclcpp sensor_msgs cv_bridge ORB_SLAM3 Pangolin OpenCV)
+ament_target_dependencies(stereo-inertial 
+  rclcpp 
+  sensor_msgs 
+  geometry_msgs
+  visualization_msgs
+  tf2_geometry_msgs
+  tf2_ros
+  cv_bridge 
+  ORB_SLAM3 
+  Pangolin 
+  OpenCV
+)
 
 install(TARGETS mono rgbd stereo stereo-inertial
   DESTINATION lib/${PROJECT_NAME})
 
 # Install launch files.
-#install(DIRECTORY launch config vocabulary
-#  DESTINATION share/${PROJECT_NAME}/)
+install(DIRECTORY config vocabulary
+ DESTINATION share/${PROJECT_NAME}/)
 
 ament_package()
 

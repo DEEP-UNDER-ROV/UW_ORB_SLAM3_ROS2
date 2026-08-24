@@ -1,216 +1,308 @@
 #include "stereo-inertial-node.hpp"
 
 #include <opencv2/core/core.hpp>
+#include <rclcpp/qos.hpp>
 
 using std::placeholders::_1;
+using std::placeholders::_2;
 
-StereoInertialNode::StereoInertialNode(ORB_SLAM3::System *SLAM, const string &strSettingsFile, const string &strDoRectify, const string &strDoEqual) :
-    Node("ORB_SLAM3_ROS2"),
-    SLAM_(SLAM)
-{
-    stringstream ss_rec(strDoRectify);
-    ss_rec >> boolalpha >> doRectify_;
+StereoInertialNode::StereoInertialNode(ORB_SLAM3::System *SLAM,
+                                       const string &strSettingsFile,
+                                       const string &strDoRectify,
+                                       const string &strDoEqual)
+    : Node("ORB_SLAM3_ROS2"), SLAM_(SLAM) {
+  stringstream ss_rec(strDoRectify);
+  ss_rec >> boolalpha >> doRectify_;
 
-    stringstream ss_eq(strDoEqual);
-    ss_eq >> boolalpha >> doEqual_;
+  stringstream ss_eq(strDoEqual);
+  ss_eq >> boolalpha >> doEqual_;
 
-    bClahe_ = doEqual_;
-    std::cout << "Rectify: " << doRectify_ << std::endl;
-    std::cout << "Equal: " << doEqual_ << std::endl;
+  bClahe_ = doEqual_;
+  std::cout << "Rectify: " << doRectify_ << std::endl;
+  std::cout << "Equal: " << doEqual_ << std::endl;
 
-    if (doRectify_)
-    {
-        // Load settings related to stereo calibration
-        cv::FileStorage fsSettings(strSettingsFile, cv::FileStorage::READ);
-        if (!fsSettings.isOpened())
-        {
-            cerr << "ERROR: Wrong path to settings" << endl;
-            assert(0);
-        }
-
-        cv::Mat K_l, K_r, P_l, P_r, R_l, R_r, D_l, D_r;
-        fsSettings["LEFT.K"] >> K_l;
-        fsSettings["RIGHT.K"] >> K_r;
-
-        fsSettings["LEFT.P"] >> P_l;
-        fsSettings["RIGHT.P"] >> P_r;
-
-        fsSettings["LEFT.R"] >> R_l;
-        fsSettings["RIGHT.R"] >> R_r;
-
-        fsSettings["LEFT.D"] >> D_l;
-        fsSettings["RIGHT.D"] >> D_r;
-
-        int rows_l = fsSettings["LEFT.height"];
-        int cols_l = fsSettings["LEFT.width"];
-        int rows_r = fsSettings["RIGHT.height"];
-        int cols_r = fsSettings["RIGHT.width"];
-
-        if (K_l.empty() || K_r.empty() || P_l.empty() || P_r.empty() || R_l.empty() || R_r.empty() || D_l.empty() || D_r.empty() ||
-            rows_l == 0 || rows_r == 0 || cols_l == 0 || cols_r == 0)
-        {
-            cerr << "ERROR: Calibration parameters to rectify stereo are missing!" << endl;
-            assert(0);
-        }
-
-        cv::initUndistortRectifyMap(K_l, D_l, R_l, P_l.rowRange(0, 3).colRange(0, 3), cv::Size(cols_l, rows_l), CV_32F, M1l_, M2l_);
-        cv::initUndistortRectifyMap(K_r, D_r, R_r, P_r.rowRange(0, 3).colRange(0, 3), cv::Size(cols_r, rows_r), CV_32F, M1r_, M2r_);
+  if (doRectify_) {
+    // Load settings related to stereo calibration
+    cv::FileStorage fsSettings(strSettingsFile, cv::FileStorage::READ);
+    if (!fsSettings.isOpened()) {
+      cerr << "ERROR: Wrong path to settings" << endl;
+      assert(0);
     }
 
-    subImu_ = this->create_subscription<ImuMsg>("imu", 1000, std::bind(&StereoInertialNode::GrabImu, this, _1));
-    subImgLeft_ = this->create_subscription<ImageMsg>("camera/left", 100, std::bind(&StereoInertialNode::GrabImageLeft, this, _1));
-    subImgRight_ = this->create_subscription<ImageMsg>("camera/right", 100, std::bind(&StereoInertialNode::GrabImageRight, this, _1));
+    cv::Mat K_l, K_r, P_l, P_r, R_l, R_r, D_l, D_r;
+    fsSettings["LEFT.K"] >> K_l;
+    fsSettings["RIGHT.K"] >> K_r;
 
-    syncThread_ = new std::thread(&StereoInertialNode::SyncWithImu, this);
-}
+    fsSettings["LEFT.P"] >> P_l;
+    fsSettings["RIGHT.P"] >> P_r;
 
-StereoInertialNode::~StereoInertialNode()
-{
-    // Delete sync thread
-    syncThread_->join();
-    delete syncThread_;
+    fsSettings["LEFT.R"] >> R_l;
+    fsSettings["RIGHT.R"] >> R_r;
 
-    // Stop all threads
-    SLAM_->Shutdown();
+    fsSettings["LEFT.D"] >> D_l;
+    fsSettings["RIGHT.D"] >> D_r;
 
-    // Save camera trajectory
-    SLAM_->SaveKeyFrameTrajectoryTUM("KeyFrameTrajectory.txt");
-}
+    int rows_l = fsSettings["LEFT.height"];
+    int cols_l = fsSettings["LEFT.width"];
+    int rows_r = fsSettings["RIGHT.height"];
+    int cols_r = fsSettings["RIGHT.width"];
 
-void StereoInertialNode::GrabImu(const ImuMsg::SharedPtr msg)
-{
-    bufMutex_.lock();
-    imuBuf_.push(msg);
-    bufMutex_.unlock();
-}
-
-void StereoInertialNode::GrabImageLeft(const ImageMsg::SharedPtr msgLeft)
-{
-    bufMutexLeft_.lock();
-
-    if (!imgLeftBuf_.empty())
-        imgLeftBuf_.pop();
-    imgLeftBuf_.push(msgLeft);
-
-    bufMutexLeft_.unlock();
-}
-
-void StereoInertialNode::GrabImageRight(const ImageMsg::SharedPtr msgRight)
-{
-    bufMutexRight_.lock();
-
-    if (!imgRightBuf_.empty())
-        imgRightBuf_.pop();
-    imgRightBuf_.push(msgRight);
-
-    bufMutexRight_.unlock();
-}
-
-cv::Mat StereoInertialNode::GetImage(const ImageMsg::SharedPtr msg)
-{
-    // Copy the ros image message to cv::Mat.
-    cv_bridge::CvImageConstPtr cv_ptr;
-
-    try
-    {
-        cv_ptr = cv_bridge::toCvShare(msg, sensor_msgs::image_encodings::MONO8);
-    }
-    catch (cv_bridge::Exception &e)
-    {
-        RCLCPP_ERROR(this->get_logger(), "cv_bridge exception: %s", e.what());
+    if (K_l.empty() || K_r.empty() || P_l.empty() || P_r.empty() ||
+        R_l.empty() || R_r.empty() || D_l.empty() || D_r.empty() ||
+        rows_l == 0 || rows_r == 0 || cols_l == 0 || cols_r == 0) {
+      cerr << "ERROR: Calibration parameters to rectify stereo are missing!"
+           << endl;
+      assert(0);
     }
 
-    if (cv_ptr->image.type() == 0)
-    {
-        return cv_ptr->image.clone();
-    }
-    else
-    {
-        std::cerr << "Error image type" << std::endl;
-        return cv_ptr->image.clone();
-    }
+    cv::initUndistortRectifyMap(K_l, D_l, R_l,
+                                P_l.rowRange(0, 3).colRange(0, 3),
+                                cv::Size(cols_l, rows_l), CV_32F, M1l_, M2l_);
+    cv::initUndistortRectifyMap(K_r, D_r, R_r,
+                                P_r.rowRange(0, 3).colRange(0, 3),
+                                cv::Size(cols_r, rows_r), CV_32F, M1r_, M2r_);
+  }
+
+  // Frame IDs, configurable per-instance so multiple SLAM nodes don't collide
+  // in TF
+  this->declare_parameter<std::string>("map_frame_id", "map");
+  this->declare_parameter<std::string>("child_frame_id", "camera_link");
+  this->declare_parameter<double>("cam_imu_timeshift", -0.0011277133958297952);
+
+  map_frame_id_ = this->get_parameter("map_frame_id").as_string();
+  child_frame_id_ = this->get_parameter("child_frame_id").as_string();
+  cam_imu_timeshift_ = this->get_parameter("cam_imu_timeshift").as_double();
+
+  tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
+  cam_pose_pub_ = this->create_publisher<geometry_msgs::msg::PoseStamped>(
+      "orb_slam3/pose", 10);
+  pc_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(
+      "orb_slam3/point_cloud", 10);
+  pc_timer_ = this->create_wall_timer(
+      std::chrono::seconds(1),
+      std::bind(&StereoInertialNode::publishMapPoints, this));
+
+  subImu_ = this->create_subscription<ImuMsg>(
+      "imu", rclcpp::SensorDataQoS(),
+      std::bind(&StereoInertialNode::GrabImu, this, _1));
+
+  // Initialize the message_filters subscribers (Best Effort QoS for standard
+  // image topics)
+  left_sub_ = std::make_shared<message_filters::Subscriber<ImageMsg>>(
+      this, "camera/left", rmw_qos_profile_sensor_data);
+  right_sub_ = std::make_shared<message_filters::Subscriber<ImageMsg>>(
+      this, "camera/right", rmw_qos_profile_sensor_data);
+
+  // Initialize the approximate time synchronizer with a queue size of 10
+  sync_ = std::make_shared<message_filters::Synchronizer<sync_policy>>(
+      sync_policy(10), *left_sub_, *right_sub_);
+
+  // Register callback directly with the class method pointer (no std::bind
+  // needed)
+  sync_->registerCallback(&StereoInertialNode::GrabStereo, this);
+
+  syncThread_ = new std::thread(&StereoInertialNode::SyncWithImu, this);
 }
 
-void StereoInertialNode::SyncWithImu()
-{
-    const double maxTimeDiff = 0.01;
+StereoInertialNode::~StereoInertialNode() {
+  // Delete sync thread
+  syncThread_->join();
+  delete syncThread_;
 
-    while (1)
-    {
-        cv::Mat imLeft, imRight;
-        double tImLeft = 0, tImRight = 0;
-        if (!imgLeftBuf_.empty() && !imgRightBuf_.empty() && !imuBuf_.empty())
-        {
-            tImLeft = Utility::StampToSec(imgLeftBuf_.front()->header.stamp);
-            tImRight = Utility::StampToSec(imgRightBuf_.front()->header.stamp);
+  // Stop all threads
+  SLAM_->Shutdown();
 
-            bufMutexRight_.lock();
-            while ((tImLeft - tImRight) > maxTimeDiff && imgRightBuf_.size() > 1)
-            {
-                imgRightBuf_.pop();
-                tImRight = Utility::StampToSec(imgRightBuf_.front()->header.stamp);
-            }
-            bufMutexRight_.unlock();
+  // Save camera trajectory
+  SLAM_->SaveKeyFrameTrajectoryTUM("KeyFrameTrajectory.txt");
+}
 
-            bufMutexLeft_.lock();
-            while ((tImRight - tImLeft) > maxTimeDiff && imgLeftBuf_.size() > 1)
-            {
-                imgLeftBuf_.pop();
-                tImLeft = Utility::StampToSec(imgLeftBuf_.front()->header.stamp);
-            }
-            bufMutexLeft_.unlock();
+void StereoInertialNode::GrabImu(const ImuMsg::SharedPtr msg) {
+  bufMutex_.lock();
+  imuBuf_.push(msg);
+  bufMutex_.unlock();
+}
 
-            if ((tImLeft - tImRight) > maxTimeDiff || (tImRight - tImLeft) > maxTimeDiff)
-            {
-                std::cout << "big time difference" << std::endl;
-                continue;
-            }
-            if (tImLeft > Utility::StampToSec(imuBuf_.back()->header.stamp))
-                continue;
+void StereoInertialNode::GrabStereo(const ImageMsg::ConstSharedPtr msgLeft,
+                                    const ImageMsg::ConstSharedPtr msgRight) {
+  bufMutexStereo_.lock();
+  stereoBuf_.push(std::make_pair(msgLeft, msgRight));
+  bufMutexStereo_.unlock();
+}
 
-            bufMutexLeft_.lock();
-            imLeft = GetImage(imgLeftBuf_.front());
-            imgLeftBuf_.pop();
-            bufMutexLeft_.unlock();
+cv::Mat StereoInertialNode::GetImage(const ImageMsg::ConstSharedPtr msg) {
+  // Copy the ros image message to cv::Mat.
+  cv_bridge::CvImageConstPtr cv_ptr;
 
-            bufMutexRight_.lock();
-            imRight = GetImage(imgRightBuf_.front());
-            imgRightBuf_.pop();
-            bufMutexRight_.unlock();
+  try {
+    cv_ptr = cv_bridge::toCvShare(msg, sensor_msgs::image_encodings::MONO8);
+  } catch (cv_bridge::Exception &e) {
+    RCLCPP_ERROR(this->get_logger(), "cv_bridge exception: %s", e.what());
+  }
 
-            vector<ORB_SLAM3::IMU::Point> vImuMeas;
-            bufMutex_.lock();
-            if (!imuBuf_.empty())
-            {
-                // Load imu measurements from buffer
-                vImuMeas.clear();
-                while (!imuBuf_.empty() && Utility::StampToSec(imuBuf_.front()->header.stamp) <= tImLeft)
-                {
-                    double t = Utility::StampToSec(imuBuf_.front()->header.stamp);
-                    cv::Point3f acc(imuBuf_.front()->linear_acceleration.x, imuBuf_.front()->linear_acceleration.y, imuBuf_.front()->linear_acceleration.z);
-                    cv::Point3f gyr(imuBuf_.front()->angular_velocity.x, imuBuf_.front()->angular_velocity.y, imuBuf_.front()->angular_velocity.z);
-                    vImuMeas.push_back(ORB_SLAM3::IMU::Point(acc, gyr, t));
-                    imuBuf_.pop();
-                }
-            }
-            bufMutex_.unlock();
+  if (cv_ptr->image.type() == 0) {
+    return cv_ptr->image.clone();
+  } else {
+    std::cerr << "Error image type" << std::endl;
+    return cv_ptr->image.clone();
+  }
+}
 
-            if (bClahe_)
-            {
-                clahe_->apply(imLeft, imLeft);
-                clahe_->apply(imRight, imRight);
-            }
+void StereoInertialNode::SyncWithImu() {
+  const double maxTimeDiff = 0.01;  // 10ms threshold
 
-            if (doRectify_)
-            {
-                cv::remap(imLeft, imLeft, M1l_, M2l_, cv::INTER_LINEAR);
-                cv::remap(imRight, imRight, M1r_, M2r_, cv::INTER_LINEAR);
-            }
+  while (1) {
+    cv::Mat imLeft, imRight;
+    double tImLeft = 0, tImRight = 0;
 
-            SLAM_->TrackStereo(imLeft, imRight, tImLeft, vImuMeas);
+    if (!stereoBuf_.empty() && !imuBuf_.empty()) {
+      bufMutexStereo_.lock();
+      auto stereoPair = stereoBuf_.front();
 
-            std::chrono::milliseconds tSleep(1);
-            std::this_thread::sleep_for(tSleep);
-        }
+      tImLeft = Utility::StampToSec(stereoPair.first->header.stamp);
+      tImRight = Utility::StampToSec(stereoPair.second->header.stamp);
+
+      if (std::abs(tImLeft - tImRight) > maxTimeDiff) {
+        std::cout << "big time difference: " << std::abs(tImLeft - tImRight)
+                  << " sec. Dropping pair." << std::endl;
+        stereoBuf_.pop();
+        bufMutexStereo_.unlock();
+        continue;
+      }
+
+      double tImLeft_aligned = tImLeft + cam_imu_timeshift_;
+
+      bufMutex_.lock();
+
+      if (tImLeft_aligned <
+          Utility::StampToSec(imuBuf_.front()->header.stamp)) {
+        bufMutex_.unlock();
+        stereoBuf_.pop();
+        bufMutexStereo_.unlock();
+        continue;
+      }
+
+      if (tImLeft_aligned > Utility::StampToSec(imuBuf_.back()->header.stamp)) {
+        bufMutex_.unlock();
+        bufMutexStereo_.unlock();
+        std::chrono::milliseconds tSleep(1);
+        std::this_thread::sleep_for(tSleep);
+        continue;
+      }
+
+      vector<ORB_SLAM3::IMU::Point> vImuMeas;
+      vImuMeas.clear();
+      while (!imuBuf_.empty() &&
+             Utility::StampToSec(imuBuf_.front()->header.stamp) <=
+                 tImLeft_aligned) {
+        double t = Utility::StampToSec(imuBuf_.front()->header.stamp);
+        cv::Point3f acc(imuBuf_.front()->linear_acceleration.x,
+                        imuBuf_.front()->linear_acceleration.y,
+                        imuBuf_.front()->linear_acceleration.z);
+        cv::Point3f gyr(imuBuf_.front()->angular_velocity.x,
+                        imuBuf_.front()->angular_velocity.y,
+                        imuBuf_.front()->angular_velocity.z);
+        vImuMeas.push_back(ORB_SLAM3::IMU::Point(acc, gyr, t));
+        imuBuf_.pop();
+      }
+      bufMutex_.unlock();
+
+      imLeft = GetImage(stereoPair.first);
+      imRight = GetImage(stereoPair.second);
+      stereoBuf_.pop();
+      bufMutexStereo_.unlock();
+
+      if (bClahe_) {
+        clahe_->apply(imLeft, imLeft);
+        clahe_->apply(imRight, imRight);
+      }
+
+      if (doRectify_) {
+        cv::remap(imLeft, imLeft, M1l_, M2l_, cv::INTER_LINEAR);
+        cv::remap(imRight, imRight, M1r_, M2r_, cv::INTER_LINEAR);
+      }
+
+      Sophus::SE3f se3_pose =
+          SLAM_->TrackStereo(imLeft, imRight, tImLeft_aligned, vImuMeas);
+
+      if (SLAM_->GetTrackingState() == ORB_SLAM3::Tracking::OK) {
+        Sophus::SE3f se3_inv = se3_pose.inverse();
+        Eigen::Vector3f translation = se3_inv.translation();
+        Eigen::Matrix3f rotation = se3_inv.rotationMatrix();
+
+        Eigen::Matrix3f T_Optical_to_FLU;
+        T_Optical_to_FLU << 0, 0, 1, -1, 0, 0, 0, -1, 0;
+
+        Eigen::Vector3f translation_ros = translation;
+        Eigen::Matrix3f rotation_ros = rotation * T_Optical_to_FLU.transpose();
+        Eigen::Quaternionf quaternion(rotation_ros);
+
+        rclcpp::Time stamp(static_cast<int64_t>(tImLeft * 1e9), RCL_ROS_TIME);
+
+        geometry_msgs::msg::PoseStamped pose_msg;
+        pose_msg.header.stamp = stamp;
+        pose_msg.header.frame_id = map_frame_id_;
+        pose_msg.pose.position.x = translation_ros.x();
+        pose_msg.pose.position.y = translation_ros.y();
+        pose_msg.pose.position.z = translation_ros.z();
+        pose_msg.pose.orientation.x = quaternion.x();
+        pose_msg.pose.orientation.y = quaternion.y();
+        pose_msg.pose.orientation.z = quaternion.z();
+        pose_msg.pose.orientation.w = quaternion.w();
+        cam_pose_pub_->publish(pose_msg);
+
+        geometry_msgs::msg::TransformStamped tf_msg;
+        tf_msg.header = pose_msg.header;
+        tf_msg.child_frame_id = child_frame_id_;
+        tf_msg.transform.translation.x = translation_ros.x();
+        tf_msg.transform.translation.y = translation_ros.y();
+        tf_msg.transform.translation.z = translation_ros.z();
+        tf_msg.transform.rotation.x = quaternion.x();
+        tf_msg.transform.rotation.y = quaternion.y();
+        tf_msg.transform.rotation.z = quaternion.z();
+        tf_msg.transform.rotation.w = quaternion.w();
+        tf_broadcaster_->sendTransform(tf_msg);
+      }
     }
+
+    std::chrono::milliseconds tSleep(1);
+    std::this_thread::sleep_for(tSleep);
+  }
+}
+
+void StereoInertialNode::publishMapPoints() {
+  std::vector<ORB_SLAM3::MapPoint *> mapPoints = SLAM_->GetAllMapPoints();
+
+  int valid = 0;
+  for (auto mp : mapPoints) {
+    if (mp && !mp->isBad()) valid++;
+  }
+  if (valid == 0) return;
+
+  sensor_msgs::msg::PointCloud2 cloud;
+  cloud.header.frame_id = map_frame_id_;
+  cloud.header.stamp = this->now();
+  cloud.height = 1;
+  cloud.width = valid;
+
+  sensor_msgs::PointCloud2Modifier modifier(cloud);
+  modifier.setPointCloud2FieldsByString(1, "xyz");
+
+  sensor_msgs::PointCloud2Iterator<float> iter_x(cloud, "x");
+  sensor_msgs::PointCloud2Iterator<float> iter_y(cloud, "y");
+  sensor_msgs::PointCloud2Iterator<float> iter_z(cloud, "z");
+
+  for (auto mp : mapPoints) {
+    if (!mp || mp->isBad()) continue;
+
+    Eigen::Vector3f pos_slam = mp->GetWorldPos();
+
+    *iter_x = pos_slam(0);
+    *iter_y = pos_slam(1);
+    *iter_z = pos_slam(2);
+    ++iter_x;
+    ++iter_y;
+    ++iter_z;
+  }
+
+  pc_pub_->publish(cloud);
 }
