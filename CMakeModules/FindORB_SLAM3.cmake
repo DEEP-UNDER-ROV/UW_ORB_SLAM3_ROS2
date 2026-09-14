@@ -5,7 +5,13 @@
 #
 # To help the search ORB_SLAM3_ROOT_DIR environment variable as the path to ORB_SLAM3 root folder
 #  e.g. `set( ORB_SLAM3_ROOT_DIR=~/ORB_SLAM3) `
-set(ORB_SLAM3_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/../../ORB-SLAM3")
+if(NOT ORB_SLAM3_ROOT_DIR)
+  if(DEFINED ENV{ORBSLAM3_DIR})
+    set(ORB_SLAM3_ROOT_DIR $ENV{ORBSLAM3_DIR})
+  else()
+    set(ORB_SLAM3_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/../../ORB-SLAM3")
+  endif()
+endif()
 
 # message(${ORB_SLAM3_ROOT_DIR})
 # message(${ORB_SLAM3_ROOT_DIR}/include)

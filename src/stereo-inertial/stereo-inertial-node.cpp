@@ -27,7 +27,8 @@ StereoInertialNode::StereoInertialNode(ORB_SLAM3::System *SLAM,
   evaluator_ = std::make_unique<SlamEvaluator>("/tmp/slam_eval");
   this->declare_parameter<bool>("enable_logging", false);
   enable_logging_ = this->get_parameter("enable_logging").as_bool();
-
+  this->declare_parameter<bool>("enable_velocity", false);
+  enable_velocity_ = this->get_parameter("enable_velocity").as_bool();
   if (enable_logging_) {
     mkdir("/tmp/slam_eval", 0777);
     evaluator_ = std::make_unique<SlamEvaluator>("/tmp/slam_eval");
@@ -91,10 +92,12 @@ StereoInertialNode::StereoInertialNode(ORB_SLAM3::System *SLAM,
   tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
   cam_pose_pub_ = this->create_publisher<geometry_msgs::msg::PoseStamped>(
       "orb_slam3/pose", 10);
-  vel_twist_pub_ = this->create_publisher<geometry_msgs::msg::TwistStamped>(
-      "orb_slam3/velocity", 10);
-  vel_marker_pub_ = this->create_publisher<visualization_msgs::msg::Marker>(
-      "orb_slam3/velocity_marker", 10);
+  if (enable_velocity_) {
+    vel_twist_pub_ = this->create_publisher<geometry_msgs::msg::TwistStamped>(
+        "orb_slam3/velocity", 10);
+    vel_marker_pub_ = this->create_publisher<visualization_msgs::msg::Marker>(
+        "orb_slam3/velocity_marker", 10);
+  }
   pc_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(
       "orb_slam3/point_cloud", 10);
   pc_timer_ = this->create_wall_timer(
@@ -303,7 +306,7 @@ void StereoInertialNode::SyncWithImu() {
         tf_msg.transform.rotation.z = quaternion.z();
         tf_msg.transform.rotation.w = quaternion.w();
         tf_broadcaster_->sendTransform(tf_msg);
-        if (SLAM_->HasCurrentVelocity()) {
+        if (SLAM_->HasCurrentVelocity() && enable_velocity_) {
           Eigen::Vector3f vel_world =
               SLAM_->GetCurrentVelocity();  // already world-frame, no rotation
                                             // needed

@@ -38,6 +38,7 @@ class StereoInertialNode : public rclcpp::Node {
  private:
   std::unique_ptr<SlamEvaluator> evaluator_;
   bool enable_logging_;
+  bool enable_velocity_;
   void GrabImu(const ImuMsg::SharedPtr msg);
   void GrabStereo(const ImageMsg::ConstSharedPtr msgLeft,
                   const ImageMsg::ConstSharedPtr msgRight);
