@@ -317,8 +317,7 @@ void StereoInertialNode::SyncWithImu() {
           twist_msg.twist.linear.x = vel_world.x();
           twist_msg.twist.linear.y = vel_world.y();
           twist_msg.twist.linear.z = vel_world.z();
-          // angular velocity not tracked by ORB-SLAM3's state vector; leave
-          // zeroed
+          // angular velocity not tracked by ORB-SLAM3's state vector
           vel_twist_pub_->publish(twist_msg);
 
           visualization_msgs::msg::Marker marker;
@@ -334,8 +333,6 @@ void StereoInertialNode::SyncWithImu() {
           p_start.y = translation_ros.y();
           p_start.z = translation_ros.z();
 
-          // Scale factor so the arrow is visible even for slow motion; tune to
-          // your scene scale
           constexpr float kVelArrowScale = 1.0f;
           p_end.x = translation_ros.x() + vel_world.x() * kVelArrowScale;
           p_end.y = translation_ros.y() + vel_world.y() * kVelArrowScale;
@@ -344,9 +341,9 @@ void StereoInertialNode::SyncWithImu() {
           marker.points.push_back(p_start);
           marker.points.push_back(p_end);
 
-          marker.scale.x = 0.03;  // shaft diameter
-          marker.scale.y = 0.06;  // head diameter
-          marker.scale.z = 0.0;   // unused when points.size()==2
+          marker.scale.x = 0.03;
+          marker.scale.y = 0.06;
+          marker.scale.z = 0.0;
 
           marker.color.r = 1.0f;
           marker.color.g = 0.2f;
