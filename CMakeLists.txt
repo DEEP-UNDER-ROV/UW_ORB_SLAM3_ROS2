@@ -3,7 +3,7 @@ project(rov_slam)
 if(DEFINED ENV{ORBSLAM3_DIR})
   set(ORB_SLAM3_ROOT_DIR $ENV{ORBSLAM3_DIR})
 else()
-  set(ORB_SLAM3_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ORB-SLAM3")
+  set(ORB_SLAM3_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../orb_slam3_dir/ORB-SLAM3")
 endif()
 message(STATUS "ORB_SLAM3_ROOT_DIR: ${ORB_SLAM3_ROOT_DIR}")
 # You should set the PYTHONPATH to your own python site-packages path
