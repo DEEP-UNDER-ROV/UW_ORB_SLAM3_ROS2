@@ -13,6 +13,8 @@
   <depend>sensor_msgs</depend>
   <depend>cv_bridge</depend>
   <depend>message_filters</depend>
+  <depend>orb_slam3_vendor</depend>
+  <depend>sophus</depend>
 
   <export>
     <build_type>ament_cmake</build_type>
