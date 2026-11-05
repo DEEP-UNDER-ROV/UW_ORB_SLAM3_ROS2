@@ -18,7 +18,13 @@ find_package(cv_bridge REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core)
 find_package(orb_slam3_vendor REQUIRED)
+
+add_library(orb_settings STATIC src/orb_settings.cpp)
+target_include_directories(orb_settings PUBLIC include)
+target_link_libraries(orb_settings PUBLIC opencv_core)
+ament_target_dependencies(orb_settings PUBLIC rclcpp)
 
 add_executable(mono
   src/monocular/mono.cpp
@@ -37,8 +43,8 @@ ament_target_dependencies(stereo
   rclcpp sensor_msgs geometry_msgs tf2_ros tf2_geometry_msgs cv_bridge message_filters)
 
 add_executable(stereo-inertial
-  src/stereo-inertial/stereo-inertial.cpp
-  src/stereo-inertial/stereo-inertial-node.cpp)
+  src/stereo-inertial/stereo_inertial.cpp
+  src/stereo-inertial/stereo_inertial_node.cpp)
 ament_target_dependencies(stereo-inertial
   rclcpp sensor_msgs geometry_msgs visualization_msgs tf2_ros tf2_geometry_msgs cv_bridge)
 
@@ -46,7 +52,7 @@ set(SLAM_TARGETS mono rgbd stereo stereo-inertial)
 
 foreach(target ${SLAM_TARGETS})
   target_include_directories(${target} PRIVATE include)
-  target_link_libraries(${target} orb_slam3_vendor::ORB_SLAM3)
+  target_link_libraries(${target} orb_settings orb_slam3_vendor::ORB_SLAM3)
 endforeach()
 
 install(TARGETS ${SLAM_TARGETS}
