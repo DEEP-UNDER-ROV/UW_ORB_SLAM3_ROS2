@@ -72,6 +72,8 @@ class StereoInertialNode : public rclcpp::Node {
   // IMU
   queue<ImuMsg::SharedPtr> imuBuf_;
   std::mutex bufMutex_;
+  double last_imu_t_ = 0.0;
+  double imu_gap_warn_ = 0.015;
 
   // Image (unified stereo buffer)
   queue<std::pair<ImageMsg::ConstSharedPtr, ImageMsg::ConstSharedPtr>>
