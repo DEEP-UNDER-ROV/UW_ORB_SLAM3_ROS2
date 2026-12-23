@@ -1,0 +1,51 @@
+<launch>
+  <arg name="mode" default="stereo_inertial" description="stereo_inertial or stereo"/>
+  <arg name="param_dir" default="$(find-pkg-share rov_slam)/config"/>
+  <arg name="camera_file" default="camera.yaml"/>
+  <arg name="imu_file" default="imu.yaml"/>
+  <arg name="orb_slam3_file" default="orb_slam3.yaml"/>
+  <arg name="stereo_file" default="stereo/du_rov_d455.yaml" description="ORB-SLAM3 settings file of the stereo mode, resolved inside param_dir"/>
+  <arg name="mask_dir" default="$(find-pkg-share rov_slam)/mask"/>
+  <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
+  <arg name="vocabulary_file" default="ORBvoc.txt"/>
+  <arg name="rviz_dir" default="$(find-pkg-share rov_slam)/rviz"/>
+  <arg name="rviz_file" default="orbslam.rviz"/>
+  <arg name="left_image_topic" default="/corrected/left/image_raw"/>
+  <arg name="right_image_topic" default="/corrected/right/image_raw"/>
+  <arg name="imu_topic" default="/camera/imu"/>
+  <arg name="use_rviz" default="true"/>
+  <arg name="use_sim" default="false"/>
+
+  <group if="$(eval '\'$(var mode)\' == \'stereo_inertial\'')">
+    <include file="$(find-pkg-share rov_slam)/launch/stereo_inertial.launch.xml">
+      <arg name="param_dir" value="$(var param_dir)"/>
+      <arg name="camera_file" value="$(var camera_file)"/>
+      <arg name="imu_file" value="$(var imu_file)"/>
+      <arg name="orb_slam3_file" value="$(var orb_slam3_file)"/>
+      <arg name="mask_dir" value="$(var mask_dir)"/>
+      <arg name="vocabulary_dir" value="$(var vocabulary_dir)"/>
+      <arg name="vocabulary_file" value="$(var vocabulary_file)"/>
+      <arg name="left_image_topic" value="$(var left_image_topic)"/>
+      <arg name="right_image_topic" value="$(var right_image_topic)"/>
+      <arg name="imu_topic" value="$(var imu_topic)"/>
+      <arg name="use_sim" value="$(var use_sim)"/>
+    </include>
+  </group>
+
+  <group if="$(eval '\'$(var mode)\' == \'stereo\'')">
+    <include file="$(find-pkg-share rov_slam)/launch/stereo.launch.xml">
+      <arg name="param_dir" value="$(var param_dir)"/>
+      <arg name="stereo_file" value="$(var stereo_file)"/>
+      <arg name="vocabulary_dir" value="$(var vocabulary_dir)"/>
+      <arg name="vocabulary_file" value="$(var vocabulary_file)"/>
+      <arg name="left_image_topic" value="$(var left_image_topic)"/>
+      <arg name="right_image_topic" value="$(var right_image_topic)"/>
+      <arg name="use_sim" value="$(var use_sim)"/>
+    </include>
+  </group>
+
+  <node pkg="rviz2" exec="rviz2" name="rviz2" output="screen"
+        args="-d $(var rviz_dir)/$(var rviz_file)" if="$(var use_rviz)">
+    <param name="use_sim_time" value="$(var use_sim)"/>
+  </node>
+</launch>

@@ -58,7 +58,7 @@ endforeach()
 install(TARGETS ${SLAM_TARGETS}
   DESTINATION lib/${PROJECT_NAME})
 
-install(DIRECTORY config vocabulary
+install(DIRECTORY config launch mask rviz vocabulary
   DESTINATION share/${PROJECT_NAME}/)
 
 ament_package()
