@@ -1,6 +1,7 @@
 <launch>
   <arg name="param_dir" default="$(find-pkg-share rov_slam)/config"/>
-  <arg name="stereo_file" default="stereo/du_rov_d455.yaml" description="ORB-SLAM3 settings file, resolved inside param_dir"/>
+  <arg name="stereo_param_dir" default="$(var param_dir)/stereo"/>
+  <arg name="stereo_file" default="du_rov_d455.yaml" description="ORB-SLAM3 settings file, resolved inside stereo_param_dir"/>
   <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
   <arg name="left_image_topic" default="/corrected/left/image_raw"/>
@@ -10,7 +11,7 @@
   <arg name="use_sim" default="false"/>
 
   <node pkg="rov_slam" exec="stereo" name="orbslam3_stereo" output="screen"
-        args="$(var vocabulary_dir)/$(var vocabulary_file) $(var param_dir)/$(var stereo_file) $(var use_rectify) $(var use_viewer)">
+        args="$(var vocabulary_dir)/$(var vocabulary_file) $(var stereo_param_dir)/$(var stereo_file) $(var use_rectify) $(var use_viewer)">
     <param name="use_sim_time" value="$(var use_sim)"/>
     <remap from="camera/left" to="$(var left_image_topic)"/>
     <remap from="camera/right" to="$(var right_image_topic)"/>

@@ -4,7 +4,8 @@
   <arg name="camera_file" default="camera.yaml"/>
   <arg name="imu_file" default="imu.yaml"/>
   <arg name="orb_slam3_file" default="orb_slam3.yaml"/>
-  <arg name="stereo_file" default="stereo/du_rov_d455.yaml" description="ORB-SLAM3 settings file of the stereo mode, resolved inside param_dir"/>
+  <arg name="stereo_param_dir" default="$(var param_dir)/stereo"/>
+  <arg name="stereo_file" default="du_rov_d455.yaml" description="ORB-SLAM3 settings file of the stereo mode, resolved inside stereo_param_dir"/>
   <arg name="mask_dir" default="$(find-pkg-share rov_slam)/mask"/>
   <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
@@ -35,6 +36,7 @@
   <group if="$(eval '\'$(var mode)\' == \'stereo\'')">
     <include file="$(find-pkg-share rov_slam)/launch/stereo.launch.xml">
       <arg name="param_dir" value="$(var param_dir)"/>
+      <arg name="stereo_param_dir" value="$(var stereo_param_dir)"/>
       <arg name="stereo_file" value="$(var stereo_file)"/>
       <arg name="vocabulary_dir" value="$(var vocabulary_dir)"/>
       <arg name="vocabulary_file" value="$(var vocabulary_file)"/>
