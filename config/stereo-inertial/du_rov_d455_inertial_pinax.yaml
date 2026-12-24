@@ -5,13 +5,13 @@
 # stereo-inertial executable.
 #
 # *** IMPORTANT CAVEAT ***
-# Camera.fx/fy/cx/cy/Camera.bf below assume /corrected/left,right/image_raw were
+# Camera.fx/fy/cx/cy/Camera.bf below assume /rov_perception/corrected/left,right/image_raw were
 # rectified via a standard cv::stereoRectify (alpha=-1) using THIS Kalibr calibration.
 # If your rectification pipeline used different parameters (different alpha, a
 # different calibration, or e.g. stereo_image_proc with its own camera_info),
 # these numbers will be wrong even though the file loads without error — SLAM
 # will just silently track with the wrong scale/geometry. Verify against
-# `ros2 topic echo /corrected/left/camera_info --once` (compare the P matrix
+# `ros2 topic echo /rov_perception/corrected/left/camera_info --once` (compare the P matrix
 # fx/cx/cy to Camera.fx/cx/cy below, and P[0,3] of the right camera_info to
 # -Camera.bf) before trusting this for real use.
 #--------------------------------------------------------------------------------------------
@@ -49,7 +49,7 @@ Tlr: !!opencv-matrix
 Camera.width: 848
 Camera.height: 480
 
-# ASSUMED — set to your actual /corrected/ stream rate
+# ASSUMED — set to your actual /rov_perception/corrected/ stream rate
 Camera.fps: 30
 
 Camera.RGB: 0

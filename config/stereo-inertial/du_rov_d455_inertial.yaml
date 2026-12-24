@@ -31,7 +31,7 @@ Tlr: !!opencv-matrix
 
 Camera.width: 848
 Camera.height: 480
-# ASSUMED — set to your actual /corrected/ stream rate
+# ASSUMED — set to your actual /rov_perception/corrected/ stream rate
 Camera.fps: 30
 
 Camera.RGB: 0

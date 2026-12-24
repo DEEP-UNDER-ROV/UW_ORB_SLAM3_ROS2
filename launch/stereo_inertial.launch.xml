@@ -6,9 +6,9 @@
   <arg name="mask_dir" default="$(find-pkg-share rov_slam)/mask"/>
   <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
-  <arg name="left_image_topic" default="/corrected/left/image_raw"/>
-  <arg name="right_image_topic" default="/corrected/right/image_raw"/>
-  <arg name="imu_topic" default="/camera/imu"/>
+  <arg name="left_image_topic" default="/rov_perception/corrected/left/image_raw"/>
+  <arg name="right_image_topic" default="/rov_perception/corrected/right/image_raw"/>
+  <arg name="imu_topic" default="/rov_perception/camera/imu"/>
   <arg name="use_sim" default="false"/>
 
   <node pkg="rov_slam" exec="stereo-inertial" name="orb_slam3" output="screen">
@@ -21,5 +21,9 @@
     <remap from="camera/left" to="$(var left_image_topic)"/>
     <remap from="camera/right" to="$(var right_image_topic)"/>
     <remap from="imu" to="$(var imu_topic)"/>
+    <remap from="orb_slam3/pose" to="/rov_perception/orb_slam3/pose"/>
+    <remap from="orb_slam3/velocity" to="/rov_perception/orb_slam3/velocity"/>
+    <remap from="orb_slam3/velocity_marker" to="/rov_perception/orb_slam3/velocity_marker"/>
+    <remap from="orb_slam3/point_cloud" to="/rov_perception/orb_slam3/point_cloud"/>
   </node>
 </launch>

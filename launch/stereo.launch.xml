@@ -4,8 +4,8 @@
   <arg name="stereo_file" default="du_rov_d455.yaml" description="ORB-SLAM3 settings file, resolved inside stereo_param_dir"/>
   <arg name="vocabulary_dir" default="$(find-pkg-share rov_slam)/vocabulary"/>
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
-  <arg name="left_image_topic" default="/corrected/left/image_raw"/>
-  <arg name="right_image_topic" default="/corrected/right/image_raw"/>
+  <arg name="left_image_topic" default="/rov_perception/corrected/left/image_raw"/>
+  <arg name="right_image_topic" default="/rov_perception/corrected/right/image_raw"/>
   <arg name="use_rectify" default="false"/>
   <arg name="use_viewer" default="true"/>
   <arg name="use_sim" default="false"/>
@@ -15,5 +15,7 @@
     <param name="use_sim_time" value="$(var use_sim)"/>
     <remap from="camera/left" to="$(var left_image_topic)"/>
     <remap from="camera/right" to="$(var right_image_topic)"/>
+    <remap from="orb_slam3/pose" to="/rov_perception/orb_slam3/pose"/>
+    <remap from="orb_slam3/point_cloud" to="/rov_perception/orb_slam3/point_cloud"/>
   </node>
 </launch>

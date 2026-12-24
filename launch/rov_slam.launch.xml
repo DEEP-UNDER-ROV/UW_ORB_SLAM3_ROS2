@@ -11,9 +11,9 @@
   <arg name="vocabulary_file" default="ORBvoc.txt"/>
   <arg name="rviz_dir" default="$(find-pkg-share rov_slam)/rviz"/>
   <arg name="rviz_file" default="orbslam.rviz"/>
-  <arg name="left_image_topic" default="/corrected/left/image_raw"/>
-  <arg name="right_image_topic" default="/corrected/right/image_raw"/>
-  <arg name="imu_topic" default="/camera/imu"/>
+  <arg name="left_image_topic" default="/rov_perception/corrected/left/image_raw"/>
+  <arg name="right_image_topic" default="/rov_perception/corrected/right/image_raw"/>
+  <arg name="imu_topic" default="/rov_perception/camera/imu"/>
   <arg name="use_rviz" default="true"/>
   <arg name="use_sim" default="false"/>
 
