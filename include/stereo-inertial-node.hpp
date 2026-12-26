@@ -63,6 +63,7 @@ class StereoInertialNode : public rclcpp::Node {
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
   std::string map_frame_id_;
   std::string child_frame_id_;
+  bool publish_tf_;
 
   double cam_imu_timeshift_;
 

@@ -83,6 +83,7 @@ StereoInertialNode::StereoInertialNode(ORB_SLAM3::System *SLAM,
 
   this->declare_parameter<std::string>("map_frame_id", "map");
   this->declare_parameter<std::string>("child_frame_id", "camera_link");
+  this->declare_parameter<bool>("publish_tf", false);
   this->declare_parameter<double>("cam_imu_timeshift", -0.0011277133958297952);
 
   this->declare_parameter<int>("imu.qos_depth", 2000);
@@ -91,6 +92,7 @@ StereoInertialNode::StereoInertialNode(ORB_SLAM3::System *SLAM,
 
   map_frame_id_ = this->get_parameter("map_frame_id").as_string();
   child_frame_id_ = this->get_parameter("child_frame_id").as_string();
+  publish_tf_ = this->get_parameter("publish_tf").as_bool();
   cam_imu_timeshift_ = this->get_parameter("cam_imu_timeshift").as_double();
   imu_gap_warn_ = this->get_parameter("imu.gap_warn_sec").as_double();
 
@@ -319,7 +321,7 @@ void StereoInertialNode::SyncWithImu() {
     tf_msg.transform.rotation.y = quaternion.y();
     tf_msg.transform.rotation.z = quaternion.z();
     tf_msg.transform.rotation.w = quaternion.w();
-    tf_broadcaster_->sendTransform(tf_msg);
+    if (publish_tf_) tf_broadcaster_->sendTransform(tf_msg);
 
     if (SLAM_->HasCurrentVelocity() && enable_velocity_) {
       // already in world frame

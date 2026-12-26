@@ -10,6 +10,7 @@
   <arg name="right_image_topic" default="/rov_perception/corrected/right/image_raw"/>
   <arg name="imu_topic" default="/rov_perception/camera/imu"/>
   <arg name="use_sim" default="false"/>
+  <arg name="publish_tf" default="false" description="Broadcast map to camera_link; only without slam_to_mavros, which already publishes map to base_link"/>
 
   <node pkg="rov_slam" exec="stereo-inertial" name="orb_slam3" output="screen">
     <param from="$(var param_dir)/$(var camera_file)"/>
@@ -17,6 +18,7 @@
     <param from="$(var param_dir)/$(var orb_slam3_file)"/>
     <param name="slam.vocabulary_file" value="$(var vocabulary_dir)/$(var vocabulary_file)"/>
     <param name="slam.mask_dir" value="$(var mask_dir)"/>
+    <param name="publish_tf" value="$(var publish_tf)"/>
     <param name="use_sim_time" value="$(var use_sim)"/>
     <remap from="camera/left" to="$(var left_image_topic)"/>
     <remap from="camera/right" to="$(var right_image_topic)"/>

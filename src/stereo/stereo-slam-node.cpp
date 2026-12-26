@@ -53,6 +53,7 @@ StereoSlamNode::StereoSlamNode(ORB_SLAM3::System* pSLAM,
                                 cv::Size(cols_r, rows_r), CV_32F, M1r, M2r);
   }
 
+  publish_tf_ = this->declare_parameter<bool>("publish_tf", false);
   tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
 
   left_sub = std::make_shared<message_filters::Subscriber<ImageMsg>>(
@@ -154,7 +155,7 @@ void StereoSlamNode::GrabStereo(const ImageMsg::SharedPtr msgLeft,
   tf_msg.transform.rotation.z = quaternion.z();
   tf_msg.transform.rotation.w = quaternion.w();
 
-  tf_broadcaster_->sendTransform(tf_msg);
+  if (publish_tf_) tf_broadcaster_->sendTransform(tf_msg);
 }
 
 void StereoSlamNode::publishMapPoints() {

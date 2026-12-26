@@ -9,9 +9,11 @@
   <arg name="use_rectify" default="false"/>
   <arg name="use_viewer" default="true"/>
   <arg name="use_sim" default="false"/>
+  <arg name="publish_tf" default="false" description="Broadcast map to camera_link; only without slam_to_mavros, which already publishes map to base_link"/>
 
   <node pkg="rov_slam" exec="stereo" name="orbslam3_stereo" output="screen"
         args="$(var vocabulary_dir)/$(var vocabulary_file) $(var stereo_param_dir)/$(var stereo_file) $(var use_rectify) $(var use_viewer)">
+    <param name="publish_tf" value="$(var publish_tf)"/>
     <param name="use_sim_time" value="$(var use_sim)"/>
     <remap from="camera/left" to="$(var left_image_topic)"/>
     <remap from="camera/right" to="$(var right_image_topic)"/>

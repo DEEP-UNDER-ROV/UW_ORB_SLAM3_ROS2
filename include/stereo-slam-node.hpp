@@ -58,6 +58,7 @@ class StereoSlamNode : public rclcpp::Node {
 
   rclcpp::TimerBase::SharedPtr pc_timer_;
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
+  bool publish_tf_;
 
   void publishMapPoints();
 
